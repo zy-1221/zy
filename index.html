@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZY&JXY 爱心烟花</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #0a0a0a;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Arial', sans-serif;
+            cursor: pointer;
+        }
+        
+        canvas {
+            display: block;
+        }
+        
+        .instructions {
+            position: absolute;
+            bottom: 20px;
+            color: rgba(255, 182, 193, 0.9);
+            text-align: center;
+            width: 100%;
+            font-size: 18px;
+            pointer-events: none;
+            text-shadow: 0 0 10px rgba(255, 105, 180, 0.7);
+            animation: pulse 2s infinite;
+        }
+        
+        .title {
+            position: absolute;
+            top: 20px;
+            color: rgba(255, 182, 193, 0.9);
+            text-align: center;
+            width: 100%;
+            font-size: 36px;
+            font-weight: bold;
+            pointer-events: none;
+            text-shadow: 0 0 15px rgba(255, 105, 180, 0.8);
+            letter-spacing: 2px;
+        }
+        
+        .hearts-counter {
+            position: absolute;
+            top: 80px;
+            color: rgba(255, 182, 193, 0.8);
+            text-align: center;
+            width: 100%;
+            font-size: 18px;
+            pointer-events: none;
+        }
+        
+        .click-text {
+            position: absolute;
+            color: #FF1493;
+            font-size: 28px;
+            font-weight: bold;
+            text-shadow: 0 0 15px rgba(255, 20, 147, 0.8);
+            pointer-events: none;
+            opacity: 0;
+            z-index: 10;
+            text-align: center;
+            width: 100%;
+            top: 50%;
+            left: 0;
+            transform: translateY(-50%);
+            transition: opacity 0.5s;
+        }
+        
+        .click-text.active {
+            opacity: 1;
+            animation: textPulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 0.7; }
+            50% { opacity: 1; }
+            100% { opacity: 0.7; }
+        }
+        
+        @keyframes textPulse {
+            0% { transform: translateY(-50%) scale(1); }
+            50% { transform: translateY(-50%) scale(1.1); }
+            100% { transform: translateY(-50%) scale(1); }
+        }
+        
+        /* 手机端优化 */
+        @media (max-width: 768px) {
+            .instructions {
+                font-size: 16px;
+                bottom: 30px;
+            }
+            .title {
+                font-size: 24px;
+                top: 15px;
+            }
+            .hearts-counter {
+                font-size: 16px;
+                top: 50px;
+            }
+            .click-text {
+                font-size: 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="title">ZY&JXY</div>
+    <div class="hearts-counter">已释放 <span id="heartCount">0</span> 颗爱心</div>
+    <canvas id="fireworks"></canvas>
+    <div class="instructions">点击屏幕任意位置释放爱心烟花</div>
+    <div class="click-text" id="clickText">吉炫禹你惹到我了</div>
+
+    <script>
+        // 获取Canvas元素和上下文
+        const canvas = document.getElementById('fireworks');
+        const ctx = canvas.getContext('2d');
+        const heartCountElement = document.getElementById('heartCount');
+        const clickText = document.getElementById('clickText');
+        
+        // 设置Canvas尺寸为窗口大小
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        // 粉色系颜色数组
+        const pinkColors = [
+            '#FFB6C1', // 浅粉色
+            '#FF69B4', // 热粉色
+            '#FF1493', // 深粉色
+            '#DB7093', // 紫红色
+            '#FFC0CB'  // 粉红色
+        ];
+        
+        // 存储所有爱心粒子
+        let particles = [];
+        let heartCount = 0;
+        
+        // 显示点击文本
+        function showClickText() {
+            clickText.classList.add('active');
+            
+            setTimeout(() => {
+                clickText.classList.remove('active');
+            }, 2000);
+        }
+        
+        // 爱心粒子类
+        class HeartParticle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.color = pinkColors[Math.floor(Math.random() * pinkColors.length)];
+                this.size = Math.random() * 15 + 10;
+                this.speed = Math.random() * 3 + 1;
+                this.angle = 0;
+                this.spin = Math.random() * 0.05 - 0.025;
+                this.velocity = {
+                    x: (Math.random() - 0.5) * 4,
+                    y: -Math.random() * 3 - 2
+                };
+                this.alpha = 1;
+                this.gravity = 0.05;
+                this.decay = Math.random() * 0.01 + 0.005;
+            }
+            
+            update() {
+                this.velocity.y += this.gravity;
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+                this.angle += this.spin;
+                this.alpha -= this.decay;
+            }
+            
+            // 绘制爱心
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                ctx.scale(this.size / 15, this.size / 15);
+                
+                // 爱心路径
+                ctx.beginPath();
+                for (let i = 0; i < Math.PI * 2; i += 0.01) {
+                    const x = 16 * Math.pow(Math.sin(i), 3);
+                    const y = -(13 * Math.cos(i) - 5 * Math.cos(2*i) - 2 * Math.cos(3*i) - Math.cos(4*i));
+                    if (i === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+                ctx.closePath();
+                ctx.fill();
+                
+                ctx.restore();
+            }
+        }
+        
+        // 创建爱心烟花爆炸效果
+        function createHeartFireworks(x, y) {
+            const heartParticleCount = 15 + Math.floor(Math.random() * 10);
+            
+            for (let i = 0; i < heartParticleCount; i++) {
+                particles.push(new HeartParticle(x, y));
+            }
+            
+            // 更新计数器
+            heartCount += heartParticleCount;
+            heartCountElement.textContent = heartCount;
+            
+            // 显示文本
+            showClickText();
+        }
+        
+        // 动画循环
+        function animate() {
+            // 使用半透明背景创建拖尾效果
+            ctx.fillStyle = 'rgba(10, 10, 10, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 更新和绘制所有爱心粒子
+            for (let i = 0; i < particles.length; i++) {
+                particles[i].update();
+                particles[i].draw();
+                
+                // 移除透明度为0的粒子
+                if (particles[i].alpha <= 0) {
+                    particles.splice(i, 1);
+                    i--;
+                }
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // 监听点击事件
+        canvas.addEventListener('click', (e) => {
+            createHeartFireworks(e.clientX, e.clientY);
+        });
+        
+        // 触摸事件支持（移动设备）
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            createHeartFireworks(touch.clientX, touch.clientY);
+        });
+        
+        // 监听窗口大小变化
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+        
+        // 启动动画
+        animate();
+        
+        // 初始爱心效果
+        setTimeout(() => {
+            createHeartFireworks(canvas.width / 2, canvas.height / 2);
+        }, 1000);
+        
+        // 添加自动爱心效果
+        setInterval(() => {
+            if (Math.random() > 0.8 && heartCount > 0) { // 20%的几率自动放爱心
+                const x = Math.random() * canvas.width * 0.8 + canvas.width * 0.1;
+                const y = Math.random() * canvas.height * 0.6 + canvas.height * 0.2;
+                createHeartFireworks(x, y);
+            }
+        }, 3000);
+    </script>
+</body>
+</html>
